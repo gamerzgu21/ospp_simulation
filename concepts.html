@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Copy-on-Write Works — Copy-on-Write Project</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-tag">cow_demo.c</span>
+        <span>Copy-on-Write Project</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="code.html">Source Code</a>
+        <a href="simulator.html">Simulator</a>
+        <a href="concepts.html" class="active">How It Works</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="page-header">
+      <h1>How Copy-on-Write (COW) Works</h1>
+      <p>The operating system and hardware mechanisms behind <code>cow_demo.c</code>: virtual addresses, page tables, and write-protection faults.</p>
+    </header>
+
+    <section class="panel">
+      <h2 class="section-title">1. Why both processes print the same address</h2>
+      <p style="margin: 0 0 12px;">
+        In <code>cow_demo.c</code>, both the parent and child execute <code>printf(..., (void *)&amp;data);</code> and output the exact same hexadecimal address (e.g., <code>0x7ffd4a2c1044</code>), even though the child holds <code>200</code> and the parent holds <code>100</code>.
+      </p>
+      <p style="margin: 0; color: var(--muted);">
+        This happens because C pointers hold <strong>virtual addresses</strong>, not physical RAM addresses. Each process has its own private <strong>page table</strong> managed by the OS kernel and translated on every memory access by the CPU's Memory Management Unit (MMU). Two different processes can translate the same virtual address to two completely different physical RAM frames.
+      </p>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">2. Traditional fork() vs. Copy-on-Write fork()</h2>
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Aspect</th>
+            <th>Eager Copy (Without COW)</th>
+            <th>Copy-on-Write (Modern OS)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>At <code>fork()</code> time</strong></td>
+            <td>Copies every writable physical page immediately for the child.</td>
+            <td>Copies only the page table entries and marks shared pages Read-Only + COW.</td>
+          </tr>
+          <tr>
+            <td><strong>RAM usage after <code>fork()</code></strong></td>
+            <td>Doubles immediately, even if pages are never modified.</td>
+            <td>Zero extra data frames allocated until a write actually happens.</td>
+          </tr>
+          <tr>
+            <td><strong>If child calls <code>exec()</code></strong></td>
+            <td>All the copied pages are thrown away immediately (wasted work).</td>
+            <td>Only a tiny page table copy is discarded; fast process spawning.</td>
+          </tr>
+          <tr>
+            <td><strong>Cost on first write</strong></td>
+            <td>Normal memory write speed.</td>
+            <td>One page fault to copy just that 4 KB page, then normal speed afterward.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">3. Page Table Entry (PTE) flags</h2>
+      <div class="grid-3" style="margin-bottom: 0;">
+        <div class="card">
+          <h3>Present (P = 1)</h3>
+          <p>Indicates the virtual page is currently mapped to a valid physical RAM frame.</p>
+        </div>
+        <div class="card">
+          <h3>Read / Write (R/W)</h3>
+          <p><code>1</code> allows reads and writes; <code>0</code> makes the page Read-Only in hardware so any store instruction traps.</p>
+        </div>
+        <div class="card">
+          <h3>COW Bit (OS Software)</h3>
+          <p>Tells the kernel's page-fault handler that a write trap is not a segmentation fault, but a shared COW page waiting to be duplicated.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">4. What happens during <code>data = 200;</code></h2>
+      <ol style="margin: 0; padding-left: 20px; display: grid; gap: 8px;">
+        <li><strong>Write Attempt:</strong> The child executes <code>data = 200;</code> on its virtual address.</li>
+        <li><strong>MMU Protection Trap:</strong> The MMU sees <code>R/W = 0</code> in the child's PTE and triggers a page fault into the kernel.</li>
+        <li><strong>COW Check:</strong> The kernel inspects the virtual memory area and sees the page is logically writable and marked <code>COW</code>, with frame <code>refcount = 2</code>.</li>
+        <li><strong>Allocate &amp; Copy:</strong> The kernel allocates a free 4 KB physical frame, copies the contents from the shared frame, updates the child's PTE to point to the new frame with <code>R/W = 1</code>, and decrements the old frame's reference count to <code>1</code>.</li>
+        <li><strong>Instruction Retry:</strong> The kernel returns from the fault handler and the CPU re-executes <code>data = 200;</code>, which now succeeds in the child's private frame.</li>
+      </ol>
+    </section>
+
+    <div class="btn-row">
+      <a href="simulator.html" class="btn btn-primary">Watch this in the Simulator &rarr;</a>
+      <a href="code.html" class="btn">Back to Source Code</a>
+    </div>
+  </main>
+
+  <footer>
+    Operating Systems Project &middot; Copy-on-Write (COW) Demonstration in C
+  </footer>
+</body>
+</html>

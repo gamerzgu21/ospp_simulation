@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Copy-on-Write (COW) in C — Overview</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-tag">cow_demo.c</span>
+        <span>Copy-on-Write Project</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html" class="active">Home</a>
+        <a href="code.html">Source Code</a>
+        <a href="simulator.html">Simulator</a>
+        <a href="concepts.html">How It Works</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <section class="hero">
+      <div>
+        <span class="eyebrow">Operating Systems &middot; Process &amp; Virtual Memory</span>
+        <h1>Copy-on-Write (COW) Demonstration in C</h1>
+        <p class="lead">
+          See how <code>fork()</code> creates a child process without immediately copying physical memory,
+          and how writing to a shared variable triggers a page fault to isolate the page.
+        </p>
+        <div class="btn-row">
+          <a href="simulator.html" class="btn btn-primary">Open Interactive Simulator &rarr;</a>
+          <a href="code.html" class="btn">Inspect cow_demo.c</a>
+        </div>
+        <div class="step-links">
+          <a href="code.html" class="step-pill">1. Read the C code</a>
+          <a href="simulator.html" class="step-pill">2. Step through memory</a>
+          <a href="concepts.html" class="step-pill">3. Learn page faults</a>
+        </div>
+      </div>
+
+      <div class="terminal">
+        <div class="term-bar">
+          <div class="term-dots"><i></i><i></i><i></i>&nbsp;user@linux:~/cow</div>
+          <button class="term-btn" id="replayTerm" type="button">Replay</button>
+        </div>
+        <pre class="term-body" id="homeTerm"></pre>
+      </div>
+    </section>
+
+    <h2 class="section-title">What happens in cow_demo.c</h2>
+    <section class="grid-3">
+      <div class="card">
+        <h3>1. Shared on fork()</h3>
+        <p>
+          After <code>pid_t pid = fork();</code>, the parent and child both see <code>data = 100</code>.
+          Instead of duplicating RAM, the OS maps both virtual pages to the same physical frame, marked read-only.
+        </p>
+      </div>
+      <div class="card">
+        <h3>2. Write triggers COW</h3>
+        <p>
+          When the child runs <code>data = 200;</code>, the CPU catches a write to a read-only page and raises
+          a page fault into the OS kernel.
+        </p>
+      </div>
+      <div class="card">
+        <h3>3. Isolated in RAM</h3>
+        <p>
+          The kernel allocates a new physical frame for the child, copies the page, and sets it writable.
+          The parent continues reading <code>100</code> from the original frame.
+        </p>
+      </div>
+    </section>
+
+    <div class="callout">
+      <strong>Key Observation:</strong> Both processes print the exact same virtual address (<code>0x...</code>)
+      for <code>data</code>, yet hold different values (<code>200</code> vs. <code>100</code>). When the child
+      modifies <code>data</code>, the OS kernel triggers a page fault, allocates a new physical RAM frame for the
+      child, and maps the same virtual address to separate physical memory locations.
+    </div>
+
+    <section class="panel" style="margin-top: 20px;">
+      <h2 class="section-title">Pages in this site</h2>
+      <div class="grid-3" style="margin-bottom: 0;">
+        <div>
+          <p style="margin: 0;"><strong><a href="code.html">Source Code &amp; Walkthrough</a></strong> &mdash; Read the complete <code>cow_demo.c</code> program, click any line for an explanation, or download the file.</p>
+        </div>
+        <div>
+          <p style="margin: 0;"><strong><a href="simulator.html">Interactive Simulator</a></strong> &mdash; Step through <code>cow_demo.c</code> execution and watch virtual addresses, page tables, and RAM frames update live.</p>
+        </div>
+        <div>
+          <p style="margin: 0;"><strong><a href="concepts.html">How It Works</a></strong> &mdash; Understand virtual vs. physical memory, PTE permission bits, and why COW speeds up <code>fork()</code>.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Operating Systems Project &middot; Copy-on-Write (COW) Demonstration in C
+  </footer>
+
+  <script>
+    (function () {
+      const lines = [
+        '$ gcc cow_demo.c -o cow_demo',
+        '$ ./cow_demo',
+        'Parent Process Started',
+        'Parent PID: 1200',
+        'Initial data: 100',
+        '',
+        'Child Process Started',
+        'Child PID: 1201',
+        'Child reads data: 100',
+        'Child modifies data to: 200',
+        'Child address of data: 0x7ffd4a2c1044',
+        '',
+        'Parent Process After Child Execution',
+        'Parent data remains: 100',
+        'Parent address of data: 0x7ffd4a2c1044'
+      ];
+      const el = document.getElementById('homeTerm');
+      const btn = document.getElementById('replayTerm');
+      let timer = null;
+
+      function play() {
+        clearTimeout(timer);
+        let i = 0;
+        el.textContent = '';
+        function next() {
+          if (i >= lines.length) return;
+          el.textContent += (i ? '\n' : '') + lines[i];
+          i++;
+          timer = setTimeout(next, i <= 2 ? 420 : 190);
+        }
+        next();
+      }
+
+      btn.addEventListener('click', play);
+      play();
+    })();
+  </script>
+</body>
+</html>

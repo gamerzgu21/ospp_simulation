@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>COW Memory Simulator — Copy-on-Write Project</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-tag">cow_demo.c</span>
+        <span>Copy-on-Write Project</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="code.html">Source Code</a>
+        <a href="simulator.html" class="active">Simulator</a>
+        <a href="concepts.html">How It Works</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="page-header">
+      <h1>Copy-on-Write Memory Simulator</h1>
+      <p>Configure values from <code>cow_demo.c</code> and step through how virtual addresses, page tables, and physical RAM frames behave during <code>fork()</code> and write faults.</p>
+    </header>
+
+    <section class="panel">
+      <h2 class="section-title">1. Configure Execution</h2>
+      <div class="controls-grid">
+        <label class="field">
+          Scenario
+          <select id="scenario">
+            <option value="cow_demo" selected>cow_demo.c (Child modifies data)</option>
+            <option value="readonly">Read-only fork (Neither writes)</option>
+            <option value="both_write">Child writes, then Parent writes</option>
+          </select>
+        </label>
+        <label class="field">
+          Initial <code>data</code>
+          <input type="number" id="initVal" value="100" min="-9999" max="9999">
+        </label>
+        <label class="field" id="childValWrap">
+          Child new <code>data</code>
+          <input type="number" id="childVal" value="200" min="-9999" max="9999">
+        </label>
+        <label class="field" id="parentValWrap" hidden>
+          Parent new <code>data</code>
+          <input type="number" id="parentVal" value="300" min="-9999" max="9999">
+        </label>
+        <label class="field">
+          Parent PID
+          <input type="number" id="ppid" value="1200" min="100" max="65000">
+        </label>
+        <label class="field">
+          Child PID
+          <input type="number" id="cpid" value="1201" min="101" max="65000">
+        </label>
+        <button id="applyBtn" class="primary" type="button">Apply &amp; Reset</button>
+      </div>
+      <div id="inputErr" class="status-banner fault" hidden></div>
+    </section>
+
+    <section class="panel">
+      <h2 class="section-title">2. Playback &amp; Memory State</h2>
+      <div class="controls-grid">
+        <button id="prevBtn" type="button">&larr; Prev step</button>
+        <button id="nextBtn" class="primary" type="button">Next step &rarr;</button>
+        <button id="autoBtn" type="button">Auto play</button>
+        <button id="resetBtn" type="button">Restart</button>
+        <label class="field">
+          Speed
+          <select id="speed">
+            <option value="1800">Slow</option>
+            <option value="1100" selected>Normal</option>
+            <option value="550">Fast</option>
+          </select>
+        </label>
+      </div>
+
+      <div id="stepBanner" class="status-banner">Ready. Click "Next step" or "Auto play" to run the simulation.</div>
+
+      <div class="sim-stage">
+        <!-- Parent Process -->
+        <div class="proc-card" id="parentCard">
+          <div class="proc-head">
+            <strong id="pTitle">Parent (PID 1200)</strong>
+            <span class="pill" id="pState">Ready</span>
+          </div>
+          <table class="kv-table">
+            <tr><td>Variable</td><td><code>int data</code></td></tr>
+            <tr><td>Virtual Addr (<code>&amp;data</code>)</td><td id="pVaddr">0x7ffd4a2c1044</td></tr>
+            <tr><td>Virtual Page #</td><td>0x7ffd4a2c1</td></tr>
+            <tr><td>Mapped Frame</td><td id="pFrame">Frame #42</td></tr>
+            <tr><td>PTE Permission</td><td id="pPerm"><span class="pill ok">R/W</span></td></tr>
+            <tr><td>Observed Value</td><td id="pVal">100</td></tr>
+          </table>
+        </div>
+
+        <!-- Child Process -->
+        <div class="proc-card" id="childCard">
+          <div class="proc-head">
+            <strong id="cTitle">Child (PID 1201)</strong>
+            <span class="pill" id="cState">Not created</span>
+          </div>
+          <table class="kv-table">
+            <tr><td>Variable</td><td><code>int data</code></td></tr>
+            <tr><td>Virtual Addr (<code>&amp;data</code>)</td><td id="cVaddr">&mdash;</td></tr>
+            <tr><td>Virtual Page #</td><td id="cVpage">&mdash;</td></tr>
+            <tr><td>Mapped Frame</td><td id="cFrame">&mdash;</td></tr>
+            <tr><td>PTE Permission</td><td id="cPerm">&mdash;</td></tr>
+            <tr><td>Observed Value</td><td id="cVal">&mdash;</td></tr>
+          </table>
+        </div>
+
+        <!-- Physical RAM -->
+        <div class="ram-card">
+          <div class="proc-head">
+            <strong>Physical RAM Frames</strong>
+            <span class="pill info" id="faultCounter">Page Faults: 0</span>
+          </div>
+          <div class="ram-frame" id="frame42">
+            <div class="ram-top">
+              <span>Frame #42 (0x002a...)</span>
+              <span id="f42Ref">refcount = 1</span>
+            </div>
+            <div class="ram-meta" id="f42Val">data = 100</div>
+            <div class="ram-meta" id="f42Owner">Mapped by: Parent</div>
+          </div>
+          <div class="ram-frame inactive" id="frame78">
+            <div class="ram-top">
+              <span>Frame #78 (0x004e...)</span>
+              <span id="f78Ref">Free</span>
+            </div>
+            <div class="ram-meta" id="f78Val">Unallocated</div>
+            <div class="ram-meta" id="f78Owner">Mapped by: None</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="callout" id="codeLineBox" style="font-family: var(--mono); font-size: 13px;">
+        Executing: int data = 100;
+      </div>
+    </section>
+
+    <section class="sim-logs">
+      <div class="panel" style="margin-bottom: 0;">
+        <h2 class="section-title">3. Simulated Console Output</h2>
+        <div class="terminal">
+          <div class="term-bar">
+            <div class="term-dots"><i></i><i></i><i></i>&nbsp;./cow_demo</div>
+          </div>
+          <pre class="term-body" id="simTerm" style="min-height: 220px;">$ ./cow_demo</pre>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-bottom: 0;">
+        <h2 class="section-title">4. Kernel &amp; MMU Event Log</h2>
+        <ol class="log-list" id="kernelLog"></ol>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Operating Systems Project &middot; Copy-on-Write (COW) Demonstration in C
+  </footer>
+
+  <script src="simulator.js"></script>
+</body>
+</html>

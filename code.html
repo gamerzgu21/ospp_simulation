@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Source Code (cow_demo.c) — Copy-on-Write Project</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <nav class="site-nav">
+    <div class="nav-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-tag">cow_demo.c</span>
+        <span>Copy-on-Write Project</span>
+      </a>
+      <div class="nav-links">
+        <a href="index.html">Home</a>
+        <a href="code.html" class="active">Source Code</a>
+        <a href="simulator.html">Simulator</a>
+        <a href="concepts.html">How It Works</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="container">
+    <header class="page-header">
+      <h1>1. Source Code (cow_demo.c)</h1>
+      <p>Process creation using <code>fork()</code> and virtual memory page isolation. Click any line or step through the walkthrough on the right.</p>
+    </header>
+
+    <div class="code-layout">
+      <div>
+        <div class="code-box">
+          <div class="code-toolbar">
+            <span>cow_demo.c</span>
+            <div class="btn-row">
+              <button class="sm" id="copyBtn" type="button">Copy code</button>
+              <button class="sm primary" id="downloadBtn" type="button">Download .c</button>
+            </div>
+          </div>
+          <div class="code-lines" id="codeContainer" role="list"></div>
+        </div>
+
+        <section class="panel" style="margin-top: 20px;">
+          <h2 class="section-title">2. Compilation &amp; Expected Output</h2>
+          <div class="terminal">
+            <div class="term-bar">
+              <div class="term-dots"><i></i><i></i><i></i>&nbsp;terminal</div>
+            </div>
+            <pre class="term-body" style="min-height: auto;">$ gcc cow_demo.c -o cow_demo
+$ ./cow_demo
+
+Parent Process Started
+Parent PID: 1200
+Initial data: 100
+
+Child Process Started
+Child PID: 1201
+Child reads data: 100
+Child modifies data to: 200
+Child address of data: 0x...
+
+Parent Process After Child Execution
+Parent data remains: 100
+Parent address of data: 0x...</pre>
+          </div>
+          <p style="margin: 12px 0 0; color: var(--muted); font-size: 14px;">
+            Note: Actual PIDs and the hex virtual address (<code>0x...</code>) vary per run due to OS scheduling and ASLR,
+            but both the parent and child print the <strong>exact same virtual address</strong> for <code>&amp;data</code>.
+          </p>
+        </section>
+      </div>
+
+      <aside class="panel walkthrough-box">
+        <h2 class="section-title">Line-by-Line Walkthrough</h2>
+        <span class="step-badge" id="wtBadge">Step 1 of 6</span>
+        <h3 id="wtTitle" style="margin: 0 0 8px;">Headers &amp; Initial Data</h3>
+        <p id="wtDesc" style="margin: 0 0 14px; color: var(--muted);"></p>
+        <div class="callout" id="wtNote" style="margin-bottom: 16px;"></div>
+        <div class="btn-row">
+          <button id="wtPrev" type="button">&larr; Previous</button>
+          <button id="wtNext" class="primary" type="button">Next &rarr;</button>
+          <a href="simulator.html" class="btn">Run in Simulator</a>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer>
+    Operating Systems Project &middot; Copy-on-Write (COW) Demonstration in C
+  </footer>
+
+  <script>
+    (function () {
+      const rawCode = [
+        '#include <stdio.h>',
+        '#include <stdlib.h>',
+        '#include <unistd.h>',
+        '#include <sys/wait.h>',
+        '',
+        'int main() {',
+        '    int data = 100;',
+        '',
+        '    printf("Parent Process Started\\n");',
+        '    printf("Parent PID: %d\\n", getpid());',
+        '    printf("Initial data: %d\\n", data);',
+        '',
+        '    pid_t pid = fork();',
+        '',
+        '    if (pid < 0) {',
+        '        perror("Fork failed");',
+        '        exit(1);',
+        '    } else if (pid == 0) {',
+        '        // Child process',
+        '        printf("\\nChild Process Started\\n");',
+        '        printf("Child PID: %d\\n", getpid());',
+        '        printf("Child reads data: %d\\n", data);',
+        '',
+        '        // Child modifies its copy (triggers Copy-on-Write)',
+        '        data = 200;',
+        '        printf("Child modifies data to: %d\\n", data);',
+        '        printf("Child address of data: %p\\n", (void *)&data);',
+        '    } else {',
+        '        // Parent process',
+        '        wait(NULL);',
+        '        printf("\\nParent Process After Child Execution\\n");',
+        '        printf("Parent data remains: %d\\n", data);',
+        '        printf("Parent address of data: %p\\n", (void *)&data);',
+        '    }',
+        '',
+        '    return 0;',
+        '}'
+      ];
+
+      const steps = [
+        {
+          lines: [6, 7, 9, 10, 11],
+          title: 'Parent initializes data = 100',
+          desc: 'Before fork(), only the parent process exists. The local variable data lives on the parent stack page mapped to a writable physical RAM frame holding 100.',
+          note: 'Memory state: 1 process, 1 physical frame (Read/Write, refcount = 1).'
+        },
+        {
+          lines: [13],
+          title: 'fork() creates the child via COW',
+          desc: 'fork() creates a new child process by duplicating the parent\'s page table instead of copying all physical memory pages. Both page tables now point to the same physical frame.',
+          note: 'Crucial step: The kernel marks the shared page Read-Only (COW) in both page tables and sets refcount = 2.'
+        },
+        {
+          lines: [15, 16, 17],
+          title: 'Check if fork() failed',
+          desc: 'If the OS cannot create a process (pid < 0), perror() prints the system error and the program exits with status 1.',
+          note: 'In normal execution, fork() returns 0 in the child and the child\'s PID (> 0) in the parent.'
+        },
+        {
+          lines: [18, 20, 21, 22],
+          title: 'Child reads shared data (no copy yet)',
+          desc: 'Inside the child branch (pid == 0), reading data only performs a memory read. Because reads are allowed on read-only COW pages, no page fault occurs and no frame is copied yet.',
+          note: 'Child prints "Child reads data: 100" directly from the shared physical frame.'
+        },
+        {
+          lines: [24, 25, 26, 27],
+          title: 'Child writes data = 200 (triggers COW)',
+          desc: 'Assigning data = 200 attempts a write to a page marked Read-Only. The CPU raises a page fault. The kernel allocates a new physical frame, copies the page, updates the child\'s page table to Read/Write, and resumes the write.',
+          note: 'Child prints data = 200 and its virtual address &data, which stays identical to the parent\'s virtual address.'
+        },
+        {
+          lines: [28, 30, 31, 32, 33, 36],
+          title: 'Parent waits and verifies isolation',
+          desc: 'wait(NULL) pauses the parent until the child finishes. Then the parent reads data (still 100 in the original physical frame) and prints &data (the same virtual address, mapped to a different physical frame).',
+          note: 'Same virtual address, two different physical RAM frames: 200 in child, 100 in parent.'
+        }
+      ];
+
+      const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      function highlightLine(text) {
+        if (text.trim().startsWith('#')) return '<span class="pp">' + esc(text) + '</span>';
+        if (text.trim().startsWith('//')) return '<span class="cm">' + esc(text) + '</span>';
+        let out = esc(text);
+        out = out.replace(/(&quot;.*?&quot;|".*?")/g, '<span class="str">$1</span>');
+        out = out.replace(/\b(int|return|if|else|void|pid_t)\b/g, '<span class="kw">$1</span>');
+        out = out.replace(/\b(100|200|0|1)\b/g, '<span class="num">$1</span>');
+        return out;
+      }
+
+      const container = document.getElementById('codeContainer');
+      container.innerHTML = rawCode.map((line, idx) => {
+        const ln = idx + 1;
+        return `<div class="code-line" data-line="${ln}" role="listitem"><span class="ln">${ln}</span><span class="lc">${highlightLine(line) || ' '}</span></div>`;
+      }).join('');
+
+      let current = 0;
+      function renderStep(idx) {
+        current = Math.max(0, Math.min(steps.length - 1, idx));
+        const st = steps[current];
+        document.getElementById('wtBadge').textContent = `Step ${current + 1} of ${steps.length}`;
+        document.getElementById('wtTitle').textContent = st.title;
+        document.getElementById('wtDesc').textContent = st.desc;
+        document.getElementById('wtNote').textContent = st.note;
+        document.getElementById('wtPrev').disabled = current === 0;
+        document.getElementById('wtNext').disabled = current === steps.length - 1;
+
+        document.querySelectorAll('.code-line').forEach((el) => {
+          const ln = Number(el.dataset.line);
+          el.classList.toggle('active', st.lines.includes(ln));
+        });
+      }
+
+      container.addEventListener('click', (e) => {
+        const row = e.target.closest('.code-line');
+        if (!row) return;
+        const ln = Number(row.dataset.line);
+        const found = steps.findIndex((s) => s.lines.includes(ln));
+        if (found !== -1) renderStep(found);
+      });
+
+      document.getElementById('wtPrev').addEventListener('click', () => renderStep(current - 1));
+      document.getElementById('wtNext').addEventListener('click', () => renderStep(current + 1));
+
+      document.getElementById('copyBtn').addEventListener('click', async () => {
+        const btn = document.getElementById('copyBtn');
+        try {
+          await navigator.clipboard.writeText(rawCode.join('\n'));
+          btn.textContent = 'Copied';
+          setTimeout(() => { btn.textContent = 'Copy code'; }, 1500);
+        } catch (_) {
+          btn.textContent = 'Select & copy';
+        }
+      });
+
+      document.getElementById('downloadBtn').addEventListener('click', () => {
+        const blob = new Blob([rawCode.join('\n') + '\n'], { type: 'text/x-c' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'cow_demo.c';
+        a.click();
+        URL.revokeObjectURL(a.href);
+      });
+
+      renderStep(0);
+    })();
+  </script>
+</body>
+</html>
